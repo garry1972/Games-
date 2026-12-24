@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cheese Peak</title>
+<meta name="claude:search" content="Cheese Peak is a climbing arcade game. You walk, climb ladders and jump over cheese wheels rolled by a goat to ring the bell at the summit. Touch buttons or keyboard.">
+<style>
+:root{--bg:#dcebf2;--ink:#20384a;--btn:#b9d3e0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#13232f;--ink:#e4f1f7;--btn:#2b4658;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#13232f;--ink:#e4f1f7;--btn:#2b4658;color-scheme:dark}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:600 16px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{width:min(96vw,48vh,420px);border-radius:10px}
+#pad{display:flex;gap:6px;width:min(96vw,420px)}
+button{flex:1;height:64px;font:inherit;font-size:20px;background:var(--btn);color:var(--ink);border:0;border-radius:12px;-webkit-touch-callout:none}
+</style></head><body>
+<div id="hud"></div>
+<canvas id="c" width="360" height="480"></canvas>
+<div id="pad">
+<button data-k="l" aria-label="Left">◀</button><button data-k="r" aria-label="Right">▶</button>
+<button data-k="u" aria-label="Climb up">▲</button><button data-k="d" aria-label="Climb down">▼</button>
+<button data-k="j">Jump</button>
+</div>
+<script>
+const x=document.getElementById('c').getContext('2d'),hud=document.getElementById('hud');
+const F=[[0,360,450],[0,310,370],[50,360,290],[0,310,210],[50,360,130]];
+const L=[[270,0],[90,1],[260,2],[100,3]];
+const K={};let me,wheels,next,state='ready',score=0,lives=3,level=1,last=0;
+function place(){me={x:30,y:450,vy:0,air:false,lad:null};wheels=[];next=1}
+function start(){score=0;lives=3;level=1;place();state='play'}
+function press(k,on){K[k]=on;if(on&&state!=='play')start()}
+const floorAt=(px,y)=>F.find(f=>Math.abs(f[2]-y)<1&&px>=f[0]&&px<=f[1]);
+function update(dt){
+ if(me.lad===null&&!me.air){
+  const i=L.findIndex(([lx,f])=>Math.abs(me.x-lx)<14&&((K.u&&me.y===F[f][2])||(K.d&&me.y===F[f+1][2])));
+  if(i>=0){me.lad=i;me.x=L[i][0]}
+ }
+ if(me.lad!==null){
+  const f=L[me.lad][1],lo=F[f][2],hi=F[f+1][2];
+  me.y+=((K.d?1:0)-(K.u?1:0))*80*dt;
+  if(me.y<=hi){me.y=hi;me.lad=null}else if(me.y>=lo){me.y=lo;me.lad=null}
+ }else{
+  me.x=Math.max(8,Math.min(352,me.x+((K.r?1:0)-(K.l?1:0))*100*dt));
+  if(K.j&&!me.air){me.air=true;me.vy=-230}
+  if(!me.air&&!floorAt(me.x,me.y)){me.air=true;me.vy=0}
+  if(me.air){const old=me.y;me.vy+=800*dt;me.y+=me.vy*dt;
+   const f=me.vy>0&&F.find(f=>old<=f[2]&&me.y>=f[2]&&me.x>=f[0]&&me.x<=f[1]);
+   if(f){me.y=f[2];me.air=false}}
+ }
+ next-=dt;
+ if(next<=0){wheels.push({x:280,y:130,d:-1,vy:0,fall:false,done:false});next=Math.max(1.4,3.2-level*.3)+Math.random()}
+ for(const w of wheels){
+  w.x+=w.d*Math.min(65+level*10,130)*dt*(w.fall?.3:1);
+  if(!w.fall&&!floorAt(w.x,w.y)){w.fall=true;w.vy=0}
+  if(w.fall){const old=w.y;w.vy+=600*dt;w.y+=w.vy*dt;
+   const f=F.find(f=>old<=f[2]&&w.y>=f[2]&&w.x>=f[0]&&w.x<=f[1]);
+   if(f){w.y=f[2];w.fall=false;w.d*=-1}}
+  const dx=Math.abs(w.x-me.x);
+  if(dx<14&&Math.abs((w.y-9)-(me.y-12))<17){if(--lives<1)state='over';else place();return}
+  if(!w.done&&me.air&&dx<8&&me.y<w.y-15){w.done=true;score+=100}
+ }
+ wheels=wheels.filter(w=>w.x>-12&&w.x<372);
+ if(me.y===130&&!me.air&&me.x>335){score+=1000;level++;place()}
+}
+function circle(a,b,r,c){x.fillStyle=c;x.beginPath();x.arc(a,b,r,0,7);x.fill()}
+function box(a,b,w,h,c){x.fillStyle=c;x.fillRect(a,b,w,h)}
+function draw(){
+ box(0,0,360,480,'#20384a');
+ x.fillStyle='#2e4d63';x.beginPath();x.moveTo(0,480);x.lineTo(200,40);x.lineTo(360,480);x.fill();
+ for(const [lx,f] of L){const a=F[f+1][2],b=F[f][2];box(lx-10,a,3,b-a,'#c98d52');box(lx+7,a,3,b-a,'#c98d52');for(let y=a+10;y<b;y+=12)box(lx-10,y,20,3,'#c98d52')}
+ for(const [a,b,y] of F){box(a,y,b-a,11,'#7b8c98');box(a,y,b-a,4,'#f4fbff')}
+ box(343,92,16,18,'#f2c14e');circle(351,92,8,'#f2c14e');circle(351,113,3,'#f2c14e');
+ box(286,108,30,15,'#e9e1d2');box(289,121,4,9,'#e9e1d2');box(309,121,4,9,'#e9e1d2');
+ circle(286,105,9,'#e9e1d2');box(281,89,3,10,'#8a6a52');box(289,89,3,10,'#8a6a52');circle(283,104,2,'#111');
+ for(const w of wheels){circle(w.x,w.y-9,9,'#f6c945');const a=w.x/9*w.d*w.d;circle(w.x+Math.cos(a)*4,w.y-9+Math.sin(a)*4,2,'#c99518');circle(w.x-Math.cos(a)*3,w.y-9-Math.sin(a)*3,1.5,'#c99518')}
+ box(me.x-7,me.y-17,14,12,'#e4573d');box(me.x-7,me.y-5,5,5,'#111');box(me.x+2,me.y-5,5,5,'#111');
+ circle(me.x,me.y-22,6,'#f0c29a');box(me.x-7,me.y-30,14,5,'#3fae7a');
+ if(state!=='play'){box(0,160,360,130,'#000c');x.fillStyle='#fff';x.textAlign='center';
+  x.font='bold 28px system-ui';x.fillText(state==='over'?'Flattened by cheese':'Ring the summit bell',180,205);
+  x.font='16px system-ui';x.fillText('Climb ladders and jump the wheels',180,238);x.fillText('Press any button to start',180,264)}
+ hud.textContent=`Score ${score} · Lives ${lives} · Level ${level}`;
+}
+document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;
+ b.onpointerdown=e=>{e.preventDefault();press(k,true)};
+ b.onpointerup=b.onpointercancel=b.onpointerleave=()=>press(k,false);
+ b.oncontextmenu=e=>e.preventDefault()});
+const keys={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d',' ':'j'};
+['keydown','keyup'].forEach(t=>addEventListener(t,e=>{const k=keys[e.key];if(k){e.preventDefault();press(k,t==='keydown')}}));
+function loop(t){const dt=Math.min((t-last)/1000,.03);last=t;if(state==='play'&&!document.hidden)update(dt);draw();requestAnimationFrame(loop)}
+place();requestAnimationFrame(loop);
+</script></body></html>
